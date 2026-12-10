@@ -1,0 +1,28 @@
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# node
+node_modules/
+
+# test media & temp output
+temp/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
+*.ass
+!docs/**/*.mp4
+
+# whisper model cache (local)
+models/
+.cache/
