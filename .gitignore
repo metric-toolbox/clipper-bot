@@ -26,3 +26,5 @@ temp/
 # whisper model cache (local)
 models/
 .cache/
+
+!assets/*.mp4
