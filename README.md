@@ -5,6 +5,7 @@ Telegram bot jo **video pe karaoke captions** lagata hai aur **lambi video se ch
 ```
 🎙️ /karaoke → word-by-word highlighted karaoke captions
 📱 /shorts  → auto clips: 15/30/60s, 9:16, captions ke saath
+🔗 Link     → YouTube/TikTok/X/Facebook URL direct bhejo (20MB limit nahi!)
 🎮 Layouts  → Normal | Gameplay+Cam (split) | PIP | Side-by-Side
 ```
 
@@ -72,6 +73,8 @@ Repo **Public** rakhna (unlimited Actions minutes ke liye).
    - `Project URL` → `SUPABASE_URL`
    - `service_role` key → `SUPABASE_SERVICE_KEY`
 
+> ⏳ *Purani schema pehle se run ho chuki hai?* `schema.sql` mein upgrade lines hain — dobara run karna safe hai (idempotent), `source_url` column add ho jayega.
+
 ### Step 4 — Vercel pe deploy (webhook)
 ```bash
 # Vercel CLI se (ya GitHub integration se dashboard se import karo)
@@ -130,10 +133,20 @@ Apne bot ko Telegram pe kholo:
 | Command | Kya karta hai |
 |---|---|
 | `/start`, `/help` | Welcome + usage guide |
-| `/karaoke` | Video pe karaoke captions (caption mein likho ya video ko reply karo) |
+| `/karaoke` | Video pe karaoke captions (file ya link — dono chalte hain) |
 | `/shorts` | Auto vertical clips (options buttons milte hain) |
 | `/facecam` | Face-cam video save karo (split/PIP/side layout ke liye) |
 | `/clearfacecam` | Saved face-cam hatao |
+
+### Link support (yt-dlp) 🔗
+```
+/shorts https://youtu.be/xyz
+karaoke https://www.tiktok.com/@user/video/123
+```
+- YouTube, TikTok, Twitter/X, Facebook + 1000s sites (yt-dlp)
+- **Input ki 20MB limit nahi lagti** — direct download hota hai
+- Max duration: **45 min** (`LINK_MAX_MINUTES` se change ho sakta hai)
+- Download 1080p tak, processing same pipeline se
 
 ### Shorts options (buttons se)
 - **Length:** 15s / 30s / 60s
@@ -172,7 +185,8 @@ python main.py                    # ek run = queue ke jobs process
 
 | Limit | Value | Workaround |
 |---|---|---|
-| Video download | **20MB** (Bot API) | Chhoti/compressed video bhejo |
+| Video upload | **20MB** (Bot API) | Ya **link use karo** — uski limit nahi! |
+| Link video | **45 min** max length | `LINK_MAX_MINUTES` env se badlo |
 | Result video send | **50MB** | Bot khud compress karta hai |
 | Queue delay | **~5 min** (cron) | Manual "Run workflow" se turant |
 | Processing time | ~1-3 min / job | — |
@@ -190,6 +204,7 @@ karaoke-shorts-bot/
 ├── .github/workflows/worker.yml  # har 5 min video processing
 ├── worker/
 │   ├── main.py             # worker: claim → process → send
+│   ├── downlink.py         # link se video download (yt-dlp)
 │   ├── karaoke.py          # whisper → ASS → FFmpeg burn-in
 │   ├── shorts.py           # speech detect → clips → layouts
 │   ├── transcribe.py       # faster-whisper (word timestamps)

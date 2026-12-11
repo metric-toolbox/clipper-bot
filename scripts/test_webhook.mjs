@@ -157,4 +157,65 @@ function fakeRes() {
   console.log("✅ option cycle 30 -> 60");
 }
 
+// ---- test 6: link + /shorts (file nahi, URL) ----
+{
+  calls.length = 0;
+  const update = {
+    message: {
+      message_id: 13,
+      chat: { id: 555, type: "private" },
+      from: { id: 77 },
+      text: "/shorts https://youtu.be/dQw4w9WgXcQ",
+    },
+  };
+  const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
+  assert.equal(res.statusCode, 200);
+  const post = calls.find((c) => c.url.includes("/rest/v1/jobs") && c.method === "POST");
+  assert.ok(post, "link job insert hona chahiye");
+  assert.equal(post.body.source_url, "https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(post.body.primary_file_id, null, "file_id null hona chahiye");
+  assert.equal(post.body.primary_name, "youtu.be");
+  const send = calls.find((c) => c.url.includes("/sendMessage"));
+  assert.ok(send.body.text.includes("youtu.be"), "options message mein link dikhna chahiye");
+  console.log("✅ link + /shorts job");
+}
+
+// ---- test 7: reply se link wala message + /karaoke ----
+{
+  calls.length = 0;
+  const update = {
+    message: {
+      message_id: 14,
+      chat: { id: 555, type: "private" },
+      from: { id: 77 },
+      text: "/karaoke",
+      reply_to_message: {
+        message_id: 12,
+        text: "Ye dekho https://example.com/video.mp4.",
+      },
+    },
+  };
+  const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
+  assert.equal(res.statusCode, 200);
+  const post = calls.find((c) => c.url.includes("/rest/v1/jobs") && c.method === "POST");
+  assert.ok(post);
+  assert.equal(post.body.source_url, "https://example.com/video.mp4", "trailing dot hatna chahiye");
+  console.log("✅ reply-se-link /karaoke");
+}
+
+// ---- test 8: bina video/link ke command -> usage error ----
+{
+  calls.length = 0;
+  const update = {
+    message: { message_id: 15, chat: { id: 555, type: "private" }, from: { id: 77 }, text: "/shorts" },
+  };
+  const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
+  assert.equal(res.statusCode, 200);
+  const post = calls.find((c) => c.url.includes("/rest/v1/jobs") && c.method === "POST");
+  assert.ok(!post, "job insert nahi hona chahiye");
+  const send = calls.find((c) => c.url.includes("/sendMessage"));
+  assert.ok(send && send.body.text.includes("❌"), "usage error aana chahiye");
+  console.log("✅ missing video/link usage error");
+}
+
 console.log("\n🎉 Webhook tests sab pass!");

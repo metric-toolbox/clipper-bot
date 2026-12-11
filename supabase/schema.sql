@@ -9,7 +9,8 @@ create table if not exists jobs (
   chat_id bigint not null,
   user_id bigint not null,
   command text not null check (command in ('karaoke', 'shorts')),
-  primary_file_id text not null,
+  primary_file_id text,            -- upload ke liye (file_id); NULL agar link job ho
+  source_url text,                 -- link ke liye (yt-dlp download); NULL agar file job ho
   primary_name text,
   secondary_file_id text,          -- face-cam video (split/pip/side layouts ke liye)
   options jsonb not null default '{}'::jsonb,

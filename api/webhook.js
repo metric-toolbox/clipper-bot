@@ -97,6 +97,25 @@ function videoOf(msg) {
   return null;
 }
 
+// message/caption mein URL dhoondo (link jobs ke liye)
+function urlOf(msg) {
+  if (!msg) return null;
+  const src = String(msg.text || msg.caption || "");
+  const m = src.match(/https?:\/\/[^\s<>"']+/);
+  if (!m) return null;
+  return m[0].replace(/[.,;:!?)\]}]+$/, ""); // trailing punctuation hatao
+}
+
+// legacy Markdown ke liye dynamic text escape (warna parse error)
+function mdEscape(s) {
+  return String(s ?? "").replace(/([_*`\[])/g, "\\$1");
+}
+
+function jobLabel(job) {
+  if (job.source_url) return `🔗 ${mdEscape(job.primary_name || job.source_url)}`;
+  return `📹 ${mdEscape(job.primary_name || "video")}`;
+}
+
 function label(key, val) {
   switch (key) {
     case "length": return `📏 Length: ${val}s`;
@@ -115,7 +134,7 @@ function jobText(job) {
   if (job.command === "karaoke") {
     return [
       `🎙️ *Karaoke Captions — Job #${job.id}*`,
-      `📹 Video: ${job.primary_name || "video"}`,
+      jobLabel(job),
       "",
       label("style", o.style),
       label("lang", o.lang),
@@ -125,7 +144,7 @@ function jobText(job) {
   }
   return [
     `📱 *Shorts — Job #${job.id}*`,
-    `📹 Video: ${job.primary_name || "video"}`,
+    jobLabel(job),
     job.secondary_file_id ? "✅ Face-cam attached" : "❌ Face-cam nahi (split ke liye pehle `/facecam` bhejo)",
     "",
     label("length", o.length),
@@ -164,19 +183,22 @@ const HELP_TEXT = [
   "🎬 *Karaoke Shorts Bot*",
   "",
   "🎙️ `/karaoke` — video pe karaoke captions (word-by-word highlight)",
-  "📱 `/shorts` — lambi video se chhote clips (Reels/Shorts/Shorts ke liye)",
+  "📱 `/shorts` — lambi video se chhote clips (Reels/Shorts ke liye)",
   "",
-  "*Kaise use karein:*",
-  "1) Video bhejo aur caption mein likho `/karaoke` ya `/shorts`",
-  "   — ya video ko *reply* karke likho `/shorts`",
-  "2) Buttons se options choose karo → ✅ Generate",
-  "3) ~5 min mein worker processed clips bhej dega",
+  "*Kaise use karein (2 tareeqe):*",
+  "1️⃣ *Video upload:* video bhejo + caption mein `/karaoke` ya `/shorts`",
+  "   — ya video ko *reply* karke command likho",
+  "2️⃣ *Link:* seedha link bhejo 👇",
+  "   `/shorts https://youtu.be/xyz`",
+  "   (YouTube/TikTok/Twitter/X/Facebook… — 20MB limit nahi! max 45 min)",
+  "",
+  "Phir buttons se options → ✅ Generate → ~5-10 min mein result ⏳",
   "",
   "*Face-cam layouts (split/PIP/side) ke liye:*",
   "1) Pehle face-cam video bhejo caption: `/facecam`",
-  "2) Phir gameplay video bhejo: `/shorts` → Layout button se choose karo",
+  "2) Phir gameplay (ya link) bhejo: `/shorts` → Layout choose karo",
   "",
-  "*Limits:* video ≤ 20MB (Bot API) · output ≤ 50MB · queue delay ~5 min",
+  "*Limits:* upload ≤ 20MB · output ≤ 50MB · queue delay ~5 min",
 ].join("\n");
 
 // ---------------- update handlers ----------------
@@ -273,6 +295,8 @@ async function handleMessage(msg) {
   const cmd = commandOf(msg);
   const own = videoOf(msg);
   const replied = msg.reply_to_message ? videoOf(msg.reply_to_message) : null;
+  // URL: is message mein ya reply ke message mein
+  const url = urlOf(msg) || (msg.reply_to_message ? urlOf(msg.reply_to_message) : null);
 
   // --- simple commands ---
   if (cmd === "start" || cmd === "help") {
@@ -312,13 +336,13 @@ async function handleMessage(msg) {
     return tg("sendMessage", { chat_id: chatId, text: "🗑️ Face-cam hata diya." });
   }
 
-  // --- main commands: karaoke / shorts ---
+  // --- main commands: karaoke / shorts (file ya link dono chalte hain) ---
   if (cmd === "karaoke" || cmd === "shorts") {
     const target = own || replied;
-    if (!target) {
+    if (!target && !url) {
       return tg("sendMessage", {
         chat_id: chatId,
-        text: `❌ Video nahi mili. Pehle video bhejo, phir uske *caption* mein likho \`/${cmd}\` — ya video ko *reply* karke \`/${cmd}\` bhejo.`,
+        text: `❌ Video ya link chahiye. Koi ek karo:\n\n1️⃣ Video bhejo + caption mein \`/${cmd}\`\n2️⃣ Ya seedha link bhejo: \`/${cmd} https://youtu.be/xyz\`\n3️⃣ Ya video ko reply karke \`/${cmd}\``,
         parse_mode: "Markdown",
         reply_to_message_id: msg.message_id,
       });
@@ -334,6 +358,11 @@ async function handleMessage(msg) {
       }
     }
 
+    let host = null;
+    if (url && !target) {
+      try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { host = "link"; }
+    }
+
     const inserted = await sb("jobs", {
       method: "POST",
       headers: { Prefer: "return=representation" },
@@ -341,8 +370,9 @@ async function handleMessage(msg) {
         chat_id: chatId,
         user_id: msg.from.id,
         command: cmd,
-        primary_file_id: target.fileId,
-        primary_name: target.name,
+        primary_file_id: target ? target.fileId : null,
+        source_url: target ? null : url,
+        primary_name: target ? target.name : host,
         secondary_file_id: secondary,
         options: DEFAULT_OPTIONS[cmd],
         status: "draft",
@@ -354,16 +384,17 @@ async function handleMessage(msg) {
       chat_id: chatId,
       text: jobText(job),
       parse_mode: "Markdown",
-      reply_to_message_id: target.msgId,
+      reply_to_message_id: target ? target.msgId : msg.message_id,
       reply_markup: optionsKeyboard(job),
     });
   }
 
-  // video bina command ke -> hint
-  if (own && !cmd) {
+  // video/link bina command ke -> hint (sirf private chat mein)
+  if ((own || (url && !cmd)) && !cmd && msg.chat.type === "private") {
+    const what = own ? "Video" : "Link";
     return tg("sendMessage", {
       chat_id: chatId,
-      text: "👋 Video mil gaya! Command bhejo:\n\n🎙️ `/karaoke` — karaoke captions\n📱 `/shorts` — chhote vertical clips",
+      text: `👋 ${what} mil gaya! Command bhejo:\n\n🎙️ \`/karaoke\` — karaoke captions\n📱 \`/shorts\` — chhote vertical clips`,
       parse_mode: "Markdown",
       reply_to_message_id: msg.message_id,
     });

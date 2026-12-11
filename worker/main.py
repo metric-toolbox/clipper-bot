@@ -15,6 +15,7 @@ import traceback
 import config
 import sb
 import tg
+from downlink import download_url
 from karaoke import make_karaoke
 from shorts import make_shorts
 
@@ -24,13 +25,20 @@ def process(job):
     job_id = job["id"]
     cmd = job["command"]
     opts = job.get("options") or {}
+    source_url = job.get("source_url")
 
     workdir = tempfile.mkdtemp(prefix=f"job{job_id}_", dir=None)
     try:
-        tg.send_message(chat_id, f"⏳ Job #{job_id}: video download + process ho raha hai ({cmd})...")
+        src_desc = "link" if source_url else "video"
+        tg.send_message(chat_id, f"⏳ Job #{job_id}: {src_desc} process ho raha hai ({cmd})...")
 
         in_path = os.path.join(workdir, "input.mp4")
-        tg.download(job["primary_file_id"], in_path)
+        if source_url:
+            # link job — yt-dlp se direct download (20MB limit nahi)
+            got = download_url(source_url, workdir)
+            os.replace(got, in_path)
+        else:
+            tg.download(job["primary_file_id"], in_path)
 
         sec_path = None
         if job.get("secondary_file_id"):

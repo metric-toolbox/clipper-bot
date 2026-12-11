@@ -14,6 +14,9 @@ WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 WORK_DIR = os.getenv("WORK_DIR", "temp")
 MAX_JOBS_PER_RUN = int(os.getenv("MAX_JOBS_PER_RUN", "5"))
 
+# Link jobs (yt-dlp): max video duration
+LINK_MAX_MINUTES = int(os.getenv("LINK_MAX_MINUTES", "45"))
+
 # Telegram Bot API limits
 DOWNLOAD_LIMIT = 20 * 1024 * 1024   # getFile se download max 20MB
 SEND_LIMIT = 49 * 1024 * 1024        # sendVideo max 50MB (thoda margin)
