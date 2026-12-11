@@ -19,6 +19,21 @@ def send_message(chat_id, text, reply_to=None):
     return j
 
 
+def edit_message(chat_id, message_id, text, cancel_job_id=None):
+    """Status card edit karo (live progress). cancel_job_id → ❌ Cancel button."""
+    payload = {"chat_id": chat_id, "message_id": message_id, "text": text[:4096]}
+    if cancel_job_id is not None:
+        payload["reply_markup"] = {
+            "inline_keyboard": [[{"text": "❌ Cancel", "callback_data": f"c:{cancel_job_id}"}]]
+        }
+    r = requests.post(f"{API}/editMessageText", json=payload, timeout=60)
+    j = r.json()
+    if not j.get("ok"):
+        # message delete/old ho sakta hai — progress ke liye critical nahi
+        print(f"[tg] editMessageText failed: {j}")
+    return j
+
+
 def get_file_path(file_id):
     r = requests.get(f"{API}/getFile", params={"file_id": file_id}, timeout=60)
     j = r.json()

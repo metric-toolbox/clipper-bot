@@ -184,9 +184,10 @@ def build_video_graph(layout, W, H, dur, has_secondary):
 
 # ---------------- main ----------------
 
-def make_shorts(input_path, secondary_path, out_dir, options=None):
+def make_shorts(input_path, secondary_path, out_dir, options=None, progress_cb=None):
     """
     returns: ({clips: [{path, start, end, duration}], language}, )
+    progress_cb: optional fn(pct, step) — live progress ke liye
     """
     options = options or {}
     length = int(options.get("length", 30))
@@ -215,6 +216,8 @@ def make_shorts(input_path, secondary_path, out_dir, options=None):
         print(f"[shorts] layout={layout} ke liye secondary nahi — normal use ho raha", flush=True)
         layout = "normal"
 
+    if progress_cb:
+        progress_cb(30, "Speech segments dhoond rahe hain ⏳")
     speech = detect_speech(input_path, duration)
     print(f"[shorts] speech segments: {len(speech)} | duration={duration:.1f}s", flush=True)
 
@@ -222,12 +225,18 @@ def make_shorts(input_path, secondary_path, out_dir, options=None):
     if not clips:
         raise ValueError("Koi clip nahi ban saki (video bohot chhoti?)")
     print(f"[shorts] clips: {clips}", flush=True)
+    if progress_cb:
+        progress_cb(40, f"{len(clips)} clip(s) mili ✅")
 
     # captions ke liye poora video ek baar transcribe karo
     words_all, lang = [], "?"
     if captions != "off":
+        if progress_cb:
+            progress_cb(45, "Whisper transcribe kar raha hai ⏳ (pehli baar model download)")
         words_all, lang = transcribe(input_path)
         print(f"[shorts] transcribe: {len(words_all)} words (lang={lang})", flush=True)
+        if progress_cb:
+            progress_cb(55, f"Transcription done — {len(words_all)} words ✅")
 
     results = []
     for idx, (st, en) in enumerate(clips, 1):
@@ -291,5 +300,9 @@ def make_shorts(input_path, secondary_path, out_dir, options=None):
             "duration": dur,
             "layout": layout,
         })
+        if progress_cb:
+            progress_cb(55 + 30 * idx // len(clips), f"Clip {idx}/{len(clips)} render ho gaya ✅")
 
+    if progress_cb:
+        progress_cb(85, "Sab clips ready — upload ho rahe hain ⏳")
     return results, lang

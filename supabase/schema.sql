@@ -19,6 +19,10 @@ create table if not exists jobs (
   error text,
   result text,
   claimed_at timestamptz,
+  progress integer not null default 0,   -- live percentage 0-100 (worker update karta hai)
+  progress_step text,                    -- human step, e.g. "Transcription done"
+  status_message_id bigint,              -- status card ka message (worker isi ko edit karta hai)
+  status_chat_id bigint,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

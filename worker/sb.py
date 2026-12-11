@@ -33,3 +33,19 @@ def update_job(job_id, payload):
     r.raise_for_status()
     rows = r.json()
     return rows[0] if rows else None
+
+
+def update_job_if_processing(job_id, payload):
+    """Sirf update karo jab job abhi 'processing' mein hai.
+
+    User ne cancel kiya → status 'cancelled' → 0 rows → None (caller ruk jaye).
+    """
+    r = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/jobs?id=eq.{job_id}&status=eq.processing",
+        headers={**HEADERS, "Prefer": "return=representation"},
+        json=payload,
+        timeout=60,
+    )
+    r.raise_for_status()
+    rows = r.json()
+    return rows[0] if rows else None

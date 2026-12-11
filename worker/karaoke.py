@@ -7,9 +7,10 @@ from ffmpeg_utils import ensure_sendable, run, video_info
 from transcribe import transcribe
 
 
-def make_karaoke(input_path, out_path, options=None):
+def make_karaoke(input_path, out_path, options=None, progress_cb=None):
     """
     options: {style: tiktok|classic, lang: auto|english|urdu}
+    progress_cb: optional fn(pct, step) — live progress ke liye
     returns: {status: ok|no_speech, language, words}
     """
     options = options or {}
@@ -34,8 +35,13 @@ def make_karaoke(input_path, out_path, options=None):
     words, detected = transcribe(input_path, lang)
     if not words:
         return {"status": "no_speech"}
+    if progress_cb:
+        progress_cb(55, f"Speech nikal gaya — {len(words)} words ✅")
 
     ass = build_ass(words, final_w, final_h, mode=style, y_ratio=0.74)
+
+    if progress_cb:
+        progress_cb(65, "Captions video par burn ho rahe hain ⏳")
 
     with tempfile.TemporaryDirectory() as td:
         ass_path = os.path.join(td, "subs.ass")
@@ -57,4 +63,6 @@ def make_karaoke(input_path, out_path, options=None):
         ], cwd=td)
 
     ensure_sendable(out_path)
+    if progress_cb:
+        progress_cb(90, "Video taiyar ✅")
     return {"status": "ok", "language": detected, "words": len(words)}

@@ -117,7 +117,7 @@ function fakeRes() {
   console.log("✅ reply-to-video /karaoke");
 }
 
-// ---- test 4: callback Generate -> status pending ----
+// ---- test 4: callback Generate -> confirmation card (abhi pending NAHI) ----
 {
   calls.length = 0;
   const update = {
@@ -131,11 +131,57 @@ function fakeRes() {
   const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
   assert.equal(res.statusCode, 200);
   const patch = calls.find((c) => c.url.includes("/rest/v1/jobs?id=eq.1") && c.method === "PATCH");
+  assert.ok(!patch, "confirm se pehle PATCH nahi hona chahiye");
+  const edit = calls.find((c) => c.url.includes("/editMessageText"));
+  assert.ok(edit, "confirmation card edit hona chahiye");
+  const cbData = JSON.stringify(edit.body.reply_markup);
+  assert.ok(cbData.includes("confirm:1"), "confirm button chahiye");
+  assert.ok(cbData.includes("gback:1"), "back button chahiye");
+  console.log("✅ Generate -> confirmation card");
+}
+
+// ---- test 4b: confirm -> pending + status card + cancel button ----
+{
+  calls.length = 0;
+  const update = {
+    callback_query: {
+      id: "CB1b",
+      data: "confirm:1",
+      from: { id: 77 },
+      message: { message_id: 20, chat: { id: 555 } },
+    },
+  };
+  const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
+  assert.equal(res.statusCode, 200);
+  const patch = calls.find((c) => c.url.includes("/rest/v1/jobs?id=eq.1") && c.method === "PATCH");
   assert.ok(patch, "PATCH hona chahiye");
   assert.equal(patch.body.status, "pending");
+  assert.equal(patch.body.status_message_id, 20, "status message id save honi chahiye");
+  assert.equal(patch.body.status_chat_id, 555, "status chat id save honi chahiye");
   const edit = calls.find((c) => c.url.includes("/editMessageText"));
-  assert.ok(edit, "message edit hona chahiye");
-  console.log("✅ Generate -> pending");
+  assert.ok(edit, "status card edit hona chahiye");
+  const kb = JSON.stringify(edit.body.reply_markup);
+  assert.ok(kb.includes("c:1"), "cancel button chahiye");
+  console.log("✅ confirm -> pending + status card + cancel button");
+}
+
+// ---- test 4c: cancel -> status cancelled ----
+{
+  calls.length = 0;
+  const update = {
+    callback_query: {
+      id: "CB1c",
+      data: "c:1",
+      from: { id: 77 },
+      message: { message_id: 22, chat: { id: 555 } },
+    },
+  };
+  const res = await handler(fakeReq(update, { "x-telegram-bot-api-secret-token": "s3cret" }), fakeRes());
+  assert.equal(res.statusCode, 200);
+  const patch = calls.find((c) => c.url.includes("/rest/v1/jobs?id=eq.1") && c.method === "PATCH");
+  assert.ok(patch, "PATCH hona chahiye");
+  assert.equal(patch.body.status, "cancelled");
+  console.log("✅ cancel -> cancelled");
 }
 
 // ---- test 5: option cycle ----

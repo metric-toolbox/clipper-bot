@@ -129,6 +129,12 @@ function label(key, val) {
   }
 }
 
+function statusCardText(jobId, pct, step) {
+  const filled = Math.max(0, Math.min(10, Math.round(pct / 10)));
+  const bar = "█".repeat(filled) + "░".repeat(10 - filled);
+  return `⏳ Job #${jobId} — process ho raha hai\n${bar} ${pct}%\n${step}`;
+}
+
 function jobText(job) {
   const o = job.options || {};
   if (job.command === "karaoke") {
@@ -249,30 +255,98 @@ async function handleCallback(q) {
   }
 
   if (kind === "g") {
+    // Step 1: confirmation card dikhao (abhi process NAHI start hota)
     if (job.status !== "draft") return answer(`Already ${job.status}`, true);
+    const o = job.options || {};
+    const src = mdEscape(job.primary_name || job.source_url || "video upload");
+    const lines = [
+      `📋 *Job #${jobId} — confirm karein*`,
+      "",
+      `📎 Source: ${src}`,
+      job.command === "shorts"
+        ? `📱 *Shorts* · ⏱️ ${o.length}s × ${o.count} clips\n📐 ${o.format} · 🎬 ${o.layout} · ✍️ ${o.captions}`
+        : `🎙️ *Karaoke* · ✍️ ${o.style} · 🌐 ${o.lang}`,
+      "",
+      "Process shuru karein?",
+    ];
+    const kb = {
+      inline_keyboard: [
+        [{ text: "✅ Process shuru karo", callback_data: `confirm:${jobId}` }],
+        [{ text: "✏️ Options badlo", callback_data: `gback:${jobId}` }],
+      ],
+    };
+    if (editPayload) {
+      await tg("editMessageText", {
+        ...editPayload,
+        text: lines.join("\n"),
+        parse_mode: "Markdown",
+        reply_markup: kb,
+      });
+    }
+    return answer("Confirm karein ✓");
+  }
+
+  if (kind === "confirm") {
+    // Step 2: user ne confirm kiya → pending + status card (worker % live update karega)
+    if (!["draft", "cancelled", "error"].includes(job.status)) {
+      return answer(`Already ${job.status}`, true);
+    }
+    const cancelKb = {
+      inline_keyboard: [[{ text: "❌ Cancel", callback_data: `c:${jobId}` }]],
+    };
     await sb(`jobs?id=eq.${jobId}`, {
       method: "PATCH",
-      body: JSON.stringify({ status: "pending", updated_at: new Date().toISOString() }),
+      body: JSON.stringify({
+        status: "pending",
+        progress: 0,
+        progress_step: "queued",
+        status_message_id: msg ? msg.message_id : null,
+        status_chat_id: msg ? msg.chat.id : null,
+        error: null,
+        updated_at: new Date().toISOString(),
+      }),
     });
     if (editPayload) {
       await tg("editMessageText", {
         ...editPayload,
-        text: `✅ *Job #${jobId} queue mein hai*\nWorker har 5 min check karta hai — thodi der mein video aa jayegi.`,
-        parse_mode: "Markdown",
+        text: statusCardText(jobId, 0, "Queue mein — worker har 5 min check karta hai"),
+        reply_markup: cancelKb,
       });
     }
-    return answer("✅ Queue mein!");
+    return answer("✅ Process shuru!");
+  }
+
+  if (kind === "gback") {
+    // confirmation se wapas options pe
+    if (editPayload) {
+      await tg("editMessageText", {
+        ...editPayload,
+        text: jobText(job),
+        parse_mode: "Markdown",
+        reply_markup: optionsKeyboard(job),
+      });
+    }
+    return answer("Options ✓");
   }
 
   if (kind === "c") {
+    if (job.status === "done") return answer("Already done ✅", true);
+    if (job.status === "error") return answer("Job fail ho chuka hai", true);
+    if (job.status === "cancelled") return answer("Pehle se cancelled", true);
+    const wasProcessing = job.status === "processing";
     await sb(`jobs?id=eq.${jobId}`, {
       method: "PATCH",
       body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }),
     });
     if (editPayload) {
-      await tg("editMessageText", { ...editPayload, text: `❌ Job #${jobId} cancelled.` });
+      await tg("editMessageText", {
+        ...editPayload,
+        text: wasProcessing
+          ? `⏹️ Job #${jobId} — cancel bhej diya.\nWorker agla step shuru hone se pehle ruk jayega.`
+          : `❌ Job #${jobId} cancelled.`,
+      });
     }
-    return answer("Cancelled");
+    return answer(wasProcessing ? "Cancel bhej diya — ruk jayega" : "Cancelled");
   }
 
   return answer("Unknown action", true);
